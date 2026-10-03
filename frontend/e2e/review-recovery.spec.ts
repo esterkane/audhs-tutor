@@ -10,19 +10,29 @@ for (const narrow of [false, true]) {
       const started = await request.post(`${API}/api/sessions`, { data: { mode: 'steady', energy: 3 } })
       await expectOk(started)
       const session = await started.json()
-      const next = await request.get(`${API}/api/assess/next?session_id=${session.id}&skill_id=${freshDeterministicSkill()}`)
+      const next = await request.get(
+        `${API}/api/assess/next?session_id=${session.id}&skill_id=${freshDeterministicSkill()}`,
+      )
       await expectOk(next)
       const { item } = await next.json()
       expect(['mcq', 'cloze']).toContain(item.kind)
       const grade = await request.post(`${API}/api/assess/attempt`, {
-        data: { session_id: session.id, assessment_id: item.id, answer: 'no idea' },
+        data: {
+          session_id: session.id,
+          assessment_id: item.id,
+          content_version: item.content_version,
+          answer: 'no idea',
+        },
       })
       await expectOk(grade)
       const itemId = (await grade.json()).review.item_id
+      const shown = await request.get(`${API}/api/review/items/${itemId}?session_id=${session.id}`)
+      await expectOk(shown)
+      const reviewItem = await shown.json()
       const past = new Date(Date.now() - 3 * 86400000).toISOString()
       await expectOk(
         await request.post(`${API}/api/review/${itemId}?as_of=${encodeURIComponent(past)}`, {
-          data: { session_id: session.id, rating: 1 },
+          data: { session_id: session.id, rating: 1, content_version: reviewItem.content_version },
         }),
       )
       if (narrow) await page.setViewportSize({ width: 390, height: 844 })
